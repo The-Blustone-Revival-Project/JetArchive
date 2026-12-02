@@ -17,6 +17,7 @@ namespace ja = jetarchive;
 namespace fs = std::filesystem;
 constexpr std::string_view usage =
     "JetArchive " JETARCHIVE_VERSION "\n"
+    "  jetarc --version\n"
     "  jetarc list ARCHIVE [--json]\n"
     "  jetarc verify ARCHIVE\n"
     "  jetarc extract ARCHIVE SELECTOR [OUTPUT]\n"

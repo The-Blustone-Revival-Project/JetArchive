@@ -61,7 +61,7 @@ if(BUILD_TESTING)
     add_executable(jetarchive-c-tests tests/c_api.c)
     target_link_libraries(jetarchive-c-tests PRIVATE jetarchive)
     add_test(NAME c_api COMMAND jetarchive-c-tests)
-    add_test(NAME cli COMMAND "${CMAKE_COMMAND}" -DCLI=$<TARGET_FILE:jetarc>
+    add_test(NAME cli COMMAND "${CMAKE_COMMAND}" -DCLI=$<TARGET_FILE:jetarc> -DEXPECTED_VERSION=${PROJECT_VERSION}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
     find_program(PWSH pwsh)
     if(PWSH)

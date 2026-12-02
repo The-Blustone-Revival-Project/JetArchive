@@ -15,6 +15,7 @@ Installed programs can use `find_package(JetArchive CONFIG REQUIRED)` and link `
 
 ## CLI
 
+    jetarc --version
     jetarc list sample.jet --json
     jetarc verify sample.jet
     jetarc extract sample.jet native:Portrait resource.rw
@@ -42,7 +43,7 @@ Edits preserve encoded blocks for untouched entries, verify a temporary sibling 
 
 Enabling the catalog or assigning a nonempty filename opts into a game-facing archive change. The local `UI_MAIN.jet` loading path passed an A/B test in Blustone Instrumented with the earlier catalog schema. The new schema uses the same wrapper and placement and has yet to be exercised in-game. Stock-client, JT2 companion, and CDN compatibility remain unverified. The catalog is the **last logical resource**, consumes one uncompressed RW block, and uses the reserved ID `00000000ffffffff`. Embedding fails if a normal entry already uses that ID. See the [compatibility report](docs/bluestone-compatibility.md).
 
-The wrapped payload starts with `JetArchive-Catalog/2` followed by LF. Each normal resource has one UTF-8 tab-separated row in archive order. The columns are lowercase 16-digit ID, decimal logical size, lowercase SHA-256 of the complete decoded native payload, and optional filename. The tool reads pre-release schema 1 catalogs and upgrades them on save. Hashes detect changes to indexed payloads. Authenticating the catalog requires external trust.
+The wrapped payload starts with `JetArchive-Catalog/1` followed by LF. Each normal resource has one UTF-8 tab-separated row in archive order. The columns are lowercase 16-digit ID, decimal logical size, lowercase SHA-256 of the complete decoded native payload, and optional filename. Recreate catalogs made with pre-release builds from their original packs. Hashes detect changes to indexed payloads. Authenticating the catalog requires external trust.
 
 ## PowerShell
 

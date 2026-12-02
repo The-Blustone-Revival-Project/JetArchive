@@ -26,8 +26,7 @@ namespace fs = std::filesystem;
 namespace {
 constexpr std::size_t header_size = 24;
 constexpr std::uint64_t max_archive_bytes = 1024ull * 1024 * 1024;
-constexpr std::string_view catalog_magic = "JetArchive-Catalog/2\n";
-constexpr std::string_view legacy_catalog_magic = "JetArchive-Catalog/1\n";
+constexpr std::string_view catalog_magic = "JetArchive-Catalog/1\n";
 constexpr std::string_view native_alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ._";
 
 std::uint32_t word(std::span<const std::uint8_t> bytes, std::size_t at) {
@@ -409,8 +408,7 @@ void Archive::read_catalog() {
     if (data.size() < 6 || data[0] != 'R' || data[1] != 'W') return;
     const std::string_view text(reinterpret_cast<const char*>(data.data() + 6), data.size() - 6);
     if (!text.starts_with("JetArchive-Catalog/")) return;
-    const bool legacy = text.starts_with(legacy_catalog_magic);
-    if ((!legacy && !text.starts_with(catalog_magic)) || word(data, 2) != text.size() || text.back() != '\n'
+    if (!text.starts_with(catalog_magic) || word(data, 2) != text.size() || text.back() != '\n'
         || resources_.back().blocks.size() != 1)
         throw Error("invalid or unsupported archive catalog");
     resources_.pop_back();
@@ -425,7 +423,7 @@ void Archive::read_catalog() {
         std::getline(fields, entry.digest, '\t');
         std::getline(fields, entry.filename);
         const auto full_id = format_id(entry.id);
-        if (id != std::string_view(full_id).substr(legacy ? 8 : 0) || size != std::to_string(entry.size)
+        if (id != full_id || size != std::to_string(entry.size)
             || std::ranges::count(line, '\t') != 3
             || entry.digest.size() != 64
             || entry.digest.find_first_not_of("0123456789abcdef") != std::string::npos

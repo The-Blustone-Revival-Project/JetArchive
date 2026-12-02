@@ -53,14 +53,7 @@ void run(const fs::path& directory) {
     wrapper.insert(wrapper.end(), catalog.begin(), catalog.end());
     block(legacy, static_cast<std::uint32_t>(wrapper.size()), static_cast<std::uint32_t>(wrapper.size()),
           ja::catalog_id, 0x57520000, wrapper);
-    const auto legacy_path = directory / "legacy.jet";
-    auto legacy_archive = ja::Archive::parse(legacy);
-    check(legacy_archive.resolve("filename:entry.txt") == 0 && legacy_archive.entry(0).id == anvil,
-          "legacy catalog resolves with full header ID");
-    legacy_archive.save(legacy_path);
-    const auto upgraded = ja::read_file(legacy_path);
-    check(std::string(upgraded.begin(), upgraded.end()).find("JetArchive-Catalog/2\n00ed08926c1781a5")
-          != std::string::npos, "legacy catalog upgraded to full ID");
+    rejects([&] { (void)ja::Archive::parse(legacy); }, "pre-release short catalog ID accepted");
     ja::Bytes fixture;
     block(fixture, 3, 1, 7, 0x22220000, {'a'});
     block(fixture, 3, 2, 7, 0x22220001, {'b', 'c'});
@@ -104,6 +97,13 @@ void run(const fs::path& directory) {
           && reopened.resolve("ANVILHEATED") == 2, "catalog filename and native selector");
     reopened.verify();
     const std::string content(stored.begin(), stored.end());
+    check(content.find("JetArchive-Catalog/1\n") != std::string::npos
+          && content.find("\n00ed08926c1781a5\t") != std::string::npos,
+          "version 1 catalog stores the full native ID");
+    auto retired = stored;
+    constexpr std::string_view magic = "JetArchive-Catalog/";
+    retired[content.find(magic) + magic.size()] = '2';
+    rejects([&] { (void)ja::Archive::parse(retired); }, "pre-release schema 2 accepted");
     check(content.find("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") != std::string::npos,
           "SHA-256 known answer");
     auto misplaced = stored;

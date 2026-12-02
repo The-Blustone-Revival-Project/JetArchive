@@ -23,8 +23,9 @@ void rejects(const auto& action, const char* message) {
 }
 
 void block(ja::Bytes& result, std::uint32_t declared, std::uint32_t unpacked,
-           std::uint32_t id, std::uint32_t flags, const ja::Bytes& stored) {
-    for (auto value : {declared, unpacked, static_cast<std::uint32_t>(stored.size()), id, 0u, flags}) {
+           std::uint64_t id, std::uint32_t flags, const ja::Bytes& stored) {
+    for (auto value : {declared, unpacked, static_cast<std::uint32_t>(stored.size()),
+                       static_cast<std::uint32_t>(id), static_cast<std::uint32_t>(id >> 32), flags}) {
         for (int n = 0; n < 4; ++n) {
             result.push_back(static_cast<std::uint8_t>(value & 255));
             value >>= 8;
@@ -35,6 +36,31 @@ void block(ja::Bytes& result, std::uint32_t declared, std::uint32_t unpacked,
 
 void run(const fs::path& directory) {
     const ja::Bytes abc{'a', 'b', 'c'};
+    const auto anvil = ja::native_id("anvilheated");
+    check(anvil == 0x00ed08926c1781a5 && ja::native_name(anvil) == "ANVILHEATED", "full native ID");
+    check(ja::native_id("A[B") == ja::native_id("A.B"), "native period alias");
+    ja::Bytes wide_fixture;
+    block(wide_fixture, 3, 3, anvil, 0, abc);
+    block(wide_fixture, 3, 3, static_cast<std::uint32_t>(anvil), 0, abc);
+    const auto wide = ja::Archive::parse(wide_fixture);
+    check(wide.resolve("native:ANVILHEATED") == 0 && wide.resolve(ja::native_name(
+        static_cast<std::uint32_t>(anvil))) == 1, "equal low words stayed distinct");
+    ja::Bytes legacy;
+    block(legacy, 3, 3, anvil, 0, abc);
+    const std::string catalog = "JetArchive-Catalog/1\n6c1781a5\t3\t"
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\tentry.txt\n";
+    ja::Bytes wrapper{'R', 'W', static_cast<std::uint8_t>(catalog.size()), 0, 0, 0};
+    wrapper.insert(wrapper.end(), catalog.begin(), catalog.end());
+    block(legacy, static_cast<std::uint32_t>(wrapper.size()), static_cast<std::uint32_t>(wrapper.size()),
+          ja::catalog_id, 0x57520000, wrapper);
+    const auto legacy_path = directory / "legacy.jet";
+    auto legacy_archive = ja::Archive::parse(legacy);
+    check(legacy_archive.resolve("filename:entry.txt") == 0 && legacy_archive.entry(0).id == anvil,
+          "legacy catalog resolves with full header ID");
+    legacy_archive.save(legacy_path);
+    const auto upgraded = ja::read_file(legacy_path);
+    check(std::string(upgraded.begin(), upgraded.end()).find("JetArchive-Catalog/2\n00ed08926c1781a5")
+          != std::string::npos, "legacy catalog upgraded to full ID");
     ja::Bytes fixture;
     block(fixture, 3, 1, 7, 0x22220000, {'a'});
     block(fixture, 3, 2, 7, 0x22220001, {'b', 'c'});
@@ -46,7 +72,7 @@ void run(const fs::path& directory) {
     check(archive.resolve("#1") == 1, "index selector");
     rejects([&] { (void)archive.resolve("07"); }, "ambiguous ID accepted");
     rejects([&] { (void)archive.resolve("#2"); }, "out-of-range index accepted");
-    rejects([&] { (void)archive.resolve("abcx"); }, "invalid ID accepted");
+    rejects([&] { (void)archive.resolve("bad:name"); }, "invalid native name accepted");
     const auto output = directory / "output.jt2";
     archive.save(output);
     check(ja::read_file(output) == fixture, "byte-exact no-op round trip");
@@ -57,9 +83,11 @@ void run(const fs::path& directory) {
 #endif
 
     auto edited = archive;
-    edited.add(8, abc, "three bytes");
-    rejects([&] { edited.add(8, abc); }, "duplicate ID accepted");
-    rejects([&] { edited.add(9, abc, "three bytes"); }, "duplicate name accepted");
+    edited.add(anvil, abc, "three bytes.txt");
+    rejects([&] { edited.add(anvil, abc); }, "duplicate ID accepted");
+    rejects([&] { edited.add(9, abc, "three bytes.txt"); }, "duplicate filename accepted");
+    rejects([&] { edited.add(9, abc, "../outside"); }, "unsafe filename accepted");
+    rejects([&] { edited.add(9, abc, "NUL.png"); }, "reserved filename accepted");
     rejects([&] { edited.add(ja::catalog_id, abc); }, "catalog ID accepted");
     rejects([&] { edited.add(9, abc, "bad\nname"); }, "bad name accepted");
     rejects([&] { edited.add(9, abc, "\xc0\xaf"); }, "invalid UTF-8 accepted");
@@ -72,7 +100,8 @@ void run(const fs::path& directory) {
     check(std::ranges::equal(fixture, std::span(stored).first(fixture.size())),
           "adding preserved original blocks");
     auto reopened = ja::Archive::open(output);
-    check(reopened.has_catalog() && reopened.resolve("name:three bytes") == 2, "catalog name");
+    check(reopened.has_catalog() && reopened.resolve("filename:three bytes.txt") == 2
+          && reopened.resolve("ANVILHEATED") == 2, "catalog filename and native selector");
     reopened.verify();
     const std::string content(stored.begin(), stored.end());
     check(content.find("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") != std::string::npos,
@@ -86,11 +115,12 @@ void run(const fs::path& directory) {
 
     reopened.replace(0, ja::Bytes{'x', 'y'});
     reopened.erase(1);
-    reopened.set_name(0, "replacement");
+    reopened.set_filename(0, "replacement.bin");
     reopened.save(output, true);
     reopened = ja::Archive::open(output);
     check(reopened.extract(0) == ja::Bytes{'x', 'y'} && reopened.entries().size() == 2, "replace/delete");
-    check(reopened.resolve("name:replacement") == 0, "existing entry naming");
+    check(reopened.resolve("filename:replacement.bin") == 0, "existing entry naming");
+    check(reopened.resolve("ANVILHEATED") == 1, "native selector survives index changes");
     reopened.verify();
     reopened.remove_catalog();
     reopened.save(output, true);

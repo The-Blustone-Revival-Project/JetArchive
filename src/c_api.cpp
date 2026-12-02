@@ -76,7 +76,7 @@ int ja_get_entry(const ja_archive* archive, std::size_t index, ja_entry* result)
         const auto entry = required(archive).value.entry(index);
         auto& record = required(result);
         record = {entry.id, entry.size, entry.blocks, {}};
-        std::copy(entry.name.begin(), entry.name.end(), record.name);
+        std::copy(entry.filename.begin(), entry.filename.end(), record.filename);
     });
 }
 
@@ -94,9 +94,13 @@ int ja_extract(const ja_archive* archive, std::size_t index, std::uint8_t* outpu
     });
 }
 
-int ja_add(ja_archive* archive, std::uint32_t id, const std::uint8_t* bytes, std::size_t size,
-           const char* name) {
-    return protect([&] { required(archive).value.add(id, {&required(bytes), size}, name ? name : ""); });
+int ja_native_id(const char* name, std::uint64_t* id) {
+    return protect([&] { required(id) = jetarchive::native_id(text(name)); });
+}
+
+int ja_add(ja_archive* archive, std::uint64_t id, const std::uint8_t* bytes, std::size_t size,
+           const char* filename) {
+    return protect([&] { required(archive).value.add(id, {&required(bytes), size}, filename ? filename : ""); });
 }
 
 int ja_replace(ja_archive* archive, std::size_t index, const std::uint8_t* bytes, std::size_t size) {
@@ -107,8 +111,8 @@ int ja_erase(ja_archive* archive, std::size_t index) {
     return protect([&] { required(archive).value.erase(index); });
 }
 
-int ja_set_name(ja_archive* archive, std::size_t index, const char* name) {
-    return protect([&] { required(archive).value.set_name(index, text(name)); });
+int ja_set_filename(ja_archive* archive, std::size_t index, const char* filename) {
+    return protect([&] { required(archive).value.set_filename(index, text(filename)); });
 }
 
 int ja_set_catalog(ja_archive* archive, int enabled) {

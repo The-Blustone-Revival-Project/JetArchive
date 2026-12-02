@@ -8,17 +8,20 @@ int main(void) {
     const uint8_t source[] = {'I', '2', 'x'};
     uint8_t result[sizeof(source)];
     size_t count, index;
+    uint64_t id;
     ja_entry entry;
     int enabled;
     int failed = !ja_create(NULL)
         || !strlen(ja_last_error())
         || ja_create(&archive)
-        || ja_add(archive, 0xa1, source, sizeof(source), "image")
+        || ja_native_id("ANVILHEATED", &id) || id != UINT64_C(0x00ed08926c1781a5)
+        || ja_add(archive, id, source, sizeof(source), "image.i2")
         || ja_has_catalog(archive, &enabled) || !enabled
         || ja_count(archive, &count) || count != 1
-        || ja_resolve(archive, "name:image", &index) || index != 0
-        || ja_get_entry(archive, index, &entry) || entry.id != 0xa1
-        || strcmp(entry.name, "image") || entry.size != sizeof(source)
+        || ja_resolve(archive, "filename:image.i2", &index) || index != 0
+        || ja_resolve(archive, "native:Anvilheated", &index) || index != 0
+        || ja_get_entry(archive, index, &entry) || entry.id != id
+        || strcmp(entry.filename, "image.i2") || entry.size != sizeof(source)
         || !ja_extract(archive, index, result, sizeof(result) - 1)
         || !strlen(ja_last_error())
         || ja_extract(archive, index, result, sizeof(result))

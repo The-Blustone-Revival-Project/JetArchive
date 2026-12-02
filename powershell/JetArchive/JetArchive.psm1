@@ -36,11 +36,15 @@ function Get-JetEntry {
 function Expand-JetArchive {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory, Position=0)][string] $Archive,
-          [Parameter(Mandatory, Position=1)][string] $Destination,
+          [Parameter(Position=1)][string] $Destination,
           [string] $Selector)
-    if ($PSCmdlet.ShouldProcess($Destination, 'Extract JET resources')) {
-        $arguments = if ($Selector) { @('extract', $Archive, $Selector, $Destination) }
-            else { @('extract-all', $Archive, $Destination) }
+    if (!$Selector -and !$Destination) { throw 'Specify -Destination for bulk extraction.' }
+    $target = if ($Destination) { $Destination } else { "$Selector from $Archive" }
+    if ($PSCmdlet.ShouldProcess($target, 'Extract JET resources')) {
+        $arguments = if ($Selector) {
+            @('extract', $Archive, $Selector)
+            if ($Destination) { $Destination }
+        } else { @('extract-all', $Archive, $Destination) }
         $null = Invoke-JetNative $arguments
     }
 }
@@ -58,12 +62,13 @@ function New-JetArchive {
 function Add-JetEntry {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory, Position=0)][string] $Archive,
-          [Parameter(Mandatory, Position=1)][string] $Id,
-          [Parameter(Mandatory, Position=2)][string] $InputFile,
-          [string] $Name)
-    if ($PSCmdlet.ShouldProcess($Archive, "Add resource $Id")) {
-        $arguments = @('add', $Archive, $Id, $InputFile)
-        if ($Name) { $arguments += @('--name', $Name) }
+          [Parameter(Mandatory, Position=1)][string] $InputFile,
+          [string] $NativeName,
+          [string] $Filename)
+    if ($PSCmdlet.ShouldProcess($Archive, "Add resource from $InputFile")) {
+        $arguments = @('add', $Archive, $InputFile)
+        if ($NativeName) { $arguments += @('--native', $NativeName) }
+        if ($Filename) { $arguments += @('--filename', $Filename) }
         $null = Invoke-JetNative $arguments
     }
 }
@@ -105,12 +110,12 @@ function Set-JetCatalog {
     }
 }
 
-function Set-JetEntryName {
+function Set-JetEntryFilename {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory, Position=0)][string] $Archive,
           [Parameter(Mandatory, Position=1)][string] $Selector,
-          [Parameter(Mandatory, Position=2)][AllowEmptyString()][string] $Name)
-    if ($PSCmdlet.ShouldProcess($Archive, "Set catalog name for $Selector")) {
-        $null = Invoke-JetNative @('name', $Archive, $Selector, $Name)
+          [Parameter(Mandatory, Position=2)][AllowEmptyString()][string] $Filename)
+    if ($PSCmdlet.ShouldProcess($Archive, "Set catalog filename for $Selector")) {
+        $null = Invoke-JetNative @('filename', $Archive, $Selector, $Filename)
     }
 }

@@ -17,28 +17,32 @@ Installed programs can use `find_package(JetArchive CONFIG REQUIRED)` and link `
 
     jetarc list sample.jet --json
     jetarc verify sample.jet
-    jetarc extract sample.jet 1234abcd resource.rw
+    jetarc extract sample.jet native:Portrait resource.rw
     jetarc extract-all sample.jet new-directory
     jetarc create new.jet
-    jetarc add new.jet 1234abcd resource.rw
-    jetarc replace new.jet 1234abcd updated.rw
-    jetarc delete new.jet 1234abcd
+    jetarc add new.jet resource.rw
+    jetarc replace new.jet resource updated.rw
+    jetarc delete new.jet resource
     jetarc repack sample.jet copy.jet
 
-Select a logical resource by hexadecimal ID, `#INDEX` (zero-based), or `name:NAME`. Ambiguous IDs require an index. Extracted native payloads include type prefixes and wrapper headers. Bulk extraction uses flat numeric filenames in a new directory. Catalog names never become extraction paths. Image conversion and cross-pack dependency validation are outside the current archive editor.
+Select a logical resource by native name (`Portrait` or `native:Portrait`), exact catalog filename (`filename:Portrait.png`), or zero-based position (`#INDEX`). Ambiguous native IDs require an index. Native names use Blustone's case-insensitive base-38 conversion. Listings display the full 64-bit ID in hexadecimal for diagnostics.
+
+When adding a file, the input stem supplies the native name unless you pass `--native NAME`. A native name has one to twelve characters from digits, letters, periods, and underscores. The engine treats `[` as an alias for the period. When the catalog is enabled, the input filename is recorded automatically. Specify `--filename FILENAME` to override it and opt into a catalog if needed.
+
+Single extraction uses the catalog filename in the current directory when you omit the output path. Bulk extraction uses the catalog filenames inside a new directory. Unnamed entries receive generated names. Catalog filenames must be safe, flat filenames, and bulk extraction rejects collisions. Payloads are copied byte for byte, including native type prefixes and wrapper headers. A filename such as `HelloWorld.png` provides no image-format conversion.
 
 Edits preserve encoded blocks for untouched entries, verify a temporary sibling file, and publish it by filesystem replacement. CLI writers cooperate through a sibling `.jetarc-lock` directory. Remove a leftover lock only after confirming no writer is active. The current reader loads archives into memory, with limits of 1 GiB per archive and 256 MiB per logical resource.
 
 ## Embedded catalog
 
     jetarc catalog sample.jet enable
-    jetarc name sample.jet 1234abcd HunterPortrait
-    jetarc extract sample.jet name:HunterPortrait portrait.i2
+    jetarc filename sample.jet native:Portrait HunterPortrait.i2
+    jetarc extract sample.jet filename:HunterPortrait.i2
     jetarc catalog sample.jet remove
 
-Enabling the catalog or assigning a nonempty name opts into a game-facing archive change. The local `UI_MAIN.jet` loading path passed an A/B test in Blustone Instrumented. Stock-client, JT2 companion, and CDN compatibility remain unverified. The catalog is the **last logical resource**, consumes one uncompressed RW block, and uses the reserved ID `ffffffff`. Embedding fails if a normal entry already uses that ID. See the [compatibility report](docs/bluestone-compatibility.md).
+Enabling the catalog or assigning a nonempty filename opts into a game-facing archive change. The local `UI_MAIN.jet` loading path passed an A/B test in Blustone Instrumented with the earlier catalog schema. The new schema uses the same wrapper and placement and has yet to be exercised in-game. Stock-client, JT2 companion, and CDN compatibility remain unverified. The catalog is the **last logical resource**, consumes one uncompressed RW block, and uses the reserved ID `00000000ffffffff`. Embedding fails if a normal entry already uses that ID. See the [compatibility report](docs/bluestone-compatibility.md).
 
-The wrapped payload starts with `JetArchive-Catalog/1` followed by LF. Each normal resource has one UTF-8 tab-separated row in archive order. The columns are lowercase eight-digit ID, decimal logical size, lowercase SHA-256 of the complete decoded native payload, and optional name. Names affect only the catalog and tool selectors. Hashes detect changes to indexed payloads. Authenticating the catalog requires external trust.
+The wrapped payload starts with `JetArchive-Catalog/2` followed by LF. Each normal resource has one UTF-8 tab-separated row in archive order. The columns are lowercase 16-digit ID, decimal logical size, lowercase SHA-256 of the complete decoded native payload, and optional filename. The tool reads pre-release schema 1 catalogs and upgrades them on save. Hashes detect changes to indexed payloads. Authenticating the catalog requires external trust.
 
 ## PowerShell
 
@@ -48,6 +52,7 @@ Place `jetarc` on PATH or set `JETARC_PATH` to its full path. Import the module 
     'sample.jet' | Get-JetEntry
     Test-JetArchive sample.jet
     Expand-JetArchive sample.jet ./output
-    Remove-JetEntry sample.jet 1234abcd -WhatIf
+    Expand-JetArchive sample.jet -Selector native:Portrait
+    Remove-JetEntry sample.jet native:Portrait -WhatIf
 
 The unit and integration tests use synthetic data. The [optional corpus test](tests/corpus.py) adds byte-for-byte repack checks with locally supplied APKs and unpacked packs.

@@ -5,7 +5,7 @@
     PowerShellVersion = '7.0'
     FunctionsToExport = @('Get-JetEntry', 'Expand-JetArchive', 'New-JetArchive',
         'Add-JetEntry', 'Set-JetEntry', 'Remove-JetEntry', 'Test-JetArchive', 'Set-JetCatalog',
-        'Set-JetEntryName')
+        'Set-JetEntryFilename')
     CmdletsToExport = @()
     VariablesToExport = @()
     AliasesToExport = @()

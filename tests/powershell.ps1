@@ -12,18 +12,21 @@ try {
     New-JetArchive $archive -WhatIf
     if (Test-Path -LiteralPath $archive) { throw '-WhatIf created the archive' }
     New-JetArchive $archive
-    Add-JetEntry $archive '1234' $payload -Name 'image with spaces'
+    Add-JetEntry $archive $payload -NativeName 'ANVILHEATED' -Filename 'image with spaces.i2'
     $entry = $archive | Get-JetEntry
-    if ($entry.name -cne 'image with spaces' -or $entry.id -cne '00001234') { throw 'Incorrect listing' }
+    if ($entry.filename -cne 'image with spaces.i2' -or $entry.native_name -cne 'ANVILHEATED' -or
+        $entry.id -cne '00ed08926c1781a5') { throw 'Incorrect listing' }
     if (-not ($archive | Test-JetArchive).Valid) { throw 'Verification failed' }
-    Expand-JetArchive $archive $copy -Selector 'name:image with spaces'
+    Expand-JetArchive $archive $copy -Selector 'filename:image with spaces.i2'
     if ([IO.File]::ReadAllText($copy) -cne 'I2payload') { throw 'Incorrect extraction' }
-    Set-JetEntryName $archive '1234' '旅人'
-    if ((Get-JetEntry $archive).name -cne '旅人') { throw 'Unicode rename failed' }
+    Set-JetEntryFilename $archive 'ANVILHEATED' '旅人.i2'
+    if ((Get-JetEntry $archive).filename -cne '旅人.i2') { throw 'Unicode rename failed' }
     $unicodeOutput = Join-Path $directory '旅人.i2'
-    Expand-JetArchive $archive $unicodeOutput -Selector 'name:旅人'
+    Push-Location -LiteralPath $directory
+    try { Expand-JetArchive $archive -Selector 'native:Anvilheated' }
+    finally { Pop-Location }
     if ([IO.File]::ReadAllText($unicodeOutput) -cne 'I2payload') { throw 'Unicode extraction failed' }
-    Remove-JetEntry $archive '1234' -Confirm:$false
+    Remove-JetEntry $archive 'ANVILHEATED' -Confirm:$false
     if (@(Get-JetEntry $archive).Count) { throw 'Deletion failed' }
 } finally {
     if ((Get-Item -LiteralPath $directory).Parent.FullName -eq [IO.Path]::GetTempPath().TrimEnd([IO.Path]::DirectorySeparatorChar)) {

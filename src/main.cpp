@@ -2,7 +2,9 @@
 #include "jetarchive/archive.hpp"
 
 #include <iostream>
+#include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -17,19 +19,24 @@ constexpr std::string_view usage =
     "JetArchive " JETARCHIVE_VERSION "\n"
     "  jetarc list ARCHIVE [--json]\n"
     "  jetarc verify ARCHIVE\n"
-    "  jetarc extract ARCHIVE SELECTOR OUTPUT\n"
+    "  jetarc extract ARCHIVE SELECTOR [OUTPUT]\n"
     "  jetarc extract-all ARCHIVE NEW_DIRECTORY\n"
     "  jetarc create ARCHIVE [--catalog]\n"
-    "  jetarc add ARCHIVE ID INPUT [--name NAME]\n"
+    "  jetarc add ARCHIVE INPUT [--native NAME] [--filename FILENAME]\n"
     "  jetarc replace ARCHIVE SELECTOR INPUT\n"
     "  jetarc delete ARCHIVE SELECTOR\n"
-    "  jetarc name ARCHIVE SELECTOR NAME\n"
+    "  jetarc filename ARCHIVE SELECTOR FILENAME\n"
     "  jetarc catalog ARCHIVE enable|remove\n"
     "  jetarc repack ARCHIVE OUTPUT\n"
-    "Selectors: hexadecimal ID, #0-based-index, or name:NAME.\n";
+    "Selectors: native NAME, native:NAME, filename:FILENAME, or #0-based-index.\n";
 
 fs::path path(const std::string& value) {
     return fs::path(std::u8string(value.begin(), value.end()));
+}
+
+std::string utf8(const fs::path& value) {
+    const auto bytes = value.u8string();
+    return {bytes.begin(), bytes.end()};
 }
 
 std::string quote(std::string_view value) {
@@ -49,10 +56,12 @@ void list(const ja::Archive& archive, bool json) {
             if (index) std::cout << ',';
             std::cout << "{\"index\":" << index << ",\"id\":" << quote(ja::format_id(entry.id))
                 << ",\"size\":" << entry.size << ",\"blocks\":" << entry.blocks
-                << ",\"name\":" << quote(entry.name) << '}';
+                << ",\"native_name\":" << quote(ja::native_name(entry.id))
+                << ",\"filename\":" << quote(entry.filename) << '}';
         } else {
             std::cout << '#' << index << '\t' << ja::format_id(entry.id) << '\t'
-                << entry.size << '\t' << entry.blocks << '\t' << entry.name << '\n';
+                << entry.size << '\t' << entry.blocks << '\t' << ja::native_name(entry.id)
+                << '\t' << entry.filename << '\n';
         }
         ++index;
     }
@@ -88,18 +97,31 @@ std::string extension(const ja::Bytes& bytes) {
     return ".bin";
 }
 
+std::string extraction_name(const ja::Entry& entry, std::size_t index, const ja::Bytes& bytes) {
+    if (entry.filename.empty()) return std::to_string(index) + "_" + ja::format_id(entry.id) + extension(bytes);
+    if (!ja::valid_filename(entry.filename))
+        throw ja::Error("unsafe catalog filename; supply an explicit output path or change the catalog filename");
+    return entry.filename;
+}
+
 void extract_all(const ja::Archive& archive, const fs::path& output) {
     archive.verify();
+    std::unordered_set<std::string> used;
+    std::vector<fs::path> targets;
+    for (std::size_t index = 0; index < archive.entry_count(); ++index) {
+        const auto entry = archive.entry(index);
+        auto filename = extraction_name(entry, index, entry.filename.empty() ? archive.extract(index) : ja::Bytes{});
+        targets.push_back(output / path(filename));
+        for (auto& ch : filename) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        if (!used.insert(filename).second) throw ja::Error("catalog filenames collide on extraction");
+    }
     std::vector<fs::path> written;
     written.reserve(archive.entry_count());
     if (!fs::create_directory(output)) throw ja::Error("extract-all requires a new directory");
     try {
         for (std::size_t index = 0; index < archive.entry_count(); ++index) {
-            auto bytes = archive.extract(index);
-            auto filename = std::to_string(index) + "_" + ja::format_id(archive.entry(index).id) + extension(bytes);
-            auto target = output / filename;
-            ja::write_file(target, bytes);
-            written.push_back(std::move(target));
+            ja::write_file(targets[index], archive.extract(index));
+            written.push_back(std::move(targets[index]));
         }
     } catch (...) {
         std::error_code ignored;
@@ -107,6 +129,21 @@ void extract_all(const ja::Archive& archive, const fs::path& output) {
         fs::remove(output, ignored);
         throw;
     }
+}
+
+void add_entry(ja::Archive& archive, const std::vector<std::string>& args) {
+    const auto input = path(args[2]);
+    std::optional<std::string> native, filename;
+    for (std::size_t i = 3; i < args.size(); i += 2) {
+        if (i + 1 == args.size()) throw ja::Error("missing add option value");
+        if (args[i] == "--native" && !native) native = args[i + 1];
+        else if (args[i] == "--filename" && !filename) filename = args[i + 1];
+        else throw ja::Error("invalid or repeated add option");
+    }
+    const auto id = ja::native_id(native.value_or(utf8(input.stem())));
+    if (filename && filename->empty()) throw ja::Error("expected a catalog filename");
+    if (!filename && archive.has_catalog()) filename = utf8(input.filename());
+    archive.add(id, ja::read_file(input), filename.value_or(""));
 }
 
 int run(const std::vector<std::string>& args) {
@@ -131,22 +168,23 @@ int run(const std::vector<std::string>& args) {
                   << (archive.has_catalog() ? " with SHA-256" : " without catalog hashes") << '\n';
     } else if (cmd == "repack" && count == 3) {
         ja::Archive::open(file).save(path(args[2]));
-    } else if (cmd == "extract" && count == 4) {
+    } else if (cmd == "extract" && (count == 3 || count == 4)) {
         const auto archive = ja::Archive::open(file);
-        ja::write_file(path(args[3]), archive.extract(archive.resolve(args[2])));
+        const auto index = archive.resolve(args[2]);
+        const auto bytes = archive.extract(index);
+        ja::write_file(path(count == 4 ? args[3] : extraction_name(archive.entry(index), index, bytes)), bytes);
     } else if (cmd == "extract-all" && count == 3) {
         extract_all(ja::Archive::open(file), path(args[2]));
-    } else if ((cmd == "add" && (count == 4 || (count == 6 && args[4] == "--name")))
-               || ((cmd == "replace" || cmd == "name") && count == 4) || (cmd == "delete" && count == 3)
+    } else if ((cmd == "add" && count >= 3)
+               || ((cmd == "replace" || cmd == "filename") && count == 4) || (cmd == "delete" && count == 3)
                || (cmd == "catalog" && count == 3 && (args[2] == "enable" || args[2] == "remove"))) {
         const auto target = fs::canonical(file);
         const WriteLock lock(target);
         auto archive = ja::Archive::open(target);
         archive.verify();
-        if (cmd == "add") archive.add(ja::parse_id(args[2]), ja::read_file(path(args[3])),
-                                      count == 6 ? args[5] : "");
+        if (cmd == "add") add_entry(archive, args);
         else if (cmd == "replace") archive.replace(archive.resolve(args[2]), ja::read_file(path(args[3])));
-        else if (cmd == "name") archive.set_name(archive.resolve(args[2]), args[3]);
+        else if (cmd == "filename") archive.set_filename(archive.resolve(args[2]), args[3]);
         else if (cmd == "delete") archive.erase(archive.resolve(args[2]));
         else if (args[2] == "enable") archive.enable_catalog();
         else archive.remove_catalog();

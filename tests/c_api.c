@@ -10,7 +10,9 @@ int main(void) {
     size_t count, index;
     ja_entry entry;
     int enabled;
-    int failed = ja_create(&archive)
+    int failed = !ja_create(NULL)
+        || !strlen(ja_last_error())
+        || ja_create(&archive)
         || ja_add(archive, 0xa1, source, sizeof(source), "image")
         || ja_has_catalog(archive, &enabled) || !enabled
         || ja_count(archive, &count) || count != 1

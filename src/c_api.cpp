@@ -52,11 +52,17 @@ extern "C" {
 const char* ja_last_error() { return message.data(); }
 
 int ja_create(ja_archive** result) {
-    return protect([&] { required(result) = new ja_archive; });
+    return protect([&] {
+        auto& output = required(result);
+        output = new ja_archive;
+    });
 }
 
 int ja_open(const char* input, ja_archive** result) {
-    return protect([&] { required(result) = new ja_archive{jetarchive::Archive::open(path(input))}; });
+    return protect([&] {
+        auto& output = required(result);
+        output = new ja_archive{jetarchive::Archive::open(path(input))};
+    });
 }
 
 void ja_close(ja_archive* archive) { delete archive; }
@@ -81,8 +87,9 @@ int ja_resolve(const ja_archive* archive, const char* selector, std::size_t* ind
 int ja_extract(const ja_archive* archive, std::size_t index, std::uint8_t* output, std::size_t capacity) {
     return protect([&] {
         if (!output) throw jetarchive::Error("missing output buffer");
-        const auto bytes = required(archive).value.extract(index);
-        if (bytes.size() > capacity) throw jetarchive::Error("output buffer is too small");
+        const auto& value = required(archive).value;
+        if (value.entry(index).size > capacity) throw jetarchive::Error("output buffer is too small");
+        const auto bytes = value.extract(index);
         std::copy(bytes.begin(), bytes.end(), output);
     });
 }

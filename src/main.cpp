@@ -14,7 +14,7 @@ namespace {
 namespace ja = jetarchive;
 namespace fs = std::filesystem;
 constexpr std::string_view usage =
-    "JetArchive 0.1.0\n"
+    "JetArchive " JETARCHIVE_VERSION "\n"
     "  jetarc list ARCHIVE [--json]\n"
     "  jetarc verify ARCHIVE\n"
     "  jetarc extract ARCHIVE SELECTOR OUTPUT\n"
@@ -112,7 +112,7 @@ void extract_all(const ja::Archive& archive, const fs::path& output) {
 int run(const std::vector<std::string>& args) {
     const auto count = args.size();
     if (count == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "--version")) {
-        std::cout << (args[0] == "--version" ? "JetArchive 0.1.0\n" : usage);
+        std::cout << (args[0] == "--version" ? "JetArchive " JETARCHIVE_VERSION "\n" : usage);
         return 0;
     }
     if (count < 2) throw ja::Error("expected a command and archive; see --help");

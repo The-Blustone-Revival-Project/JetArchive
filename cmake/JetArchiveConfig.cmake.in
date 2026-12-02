@@ -1,6 +1,6 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
-find_dependency(ZLIB)
+find_dependency(ZLIB 1.2.9)
 if(NOT WIN32)
     find_dependency(OpenSSL 3.0 COMPONENTS Crypto)
 endif()

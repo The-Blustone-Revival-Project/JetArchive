@@ -9,7 +9,7 @@ JetArchive is a C++20 library and command-line tool for Blustone JET and JT2 arc
     ctest --test-dir build -C Release --output-on-failure
     cmake --install build --config Release --prefix out
 
-Install zlib development headers and libraries before configuring. Linux also requires OpenSSL Crypto. Windows uses the system BCrypt provider. The Windows CI job supplies zlib through vcpkg. PowerShell 7 must be on PATH for its CTest suite to be registered.
+Install zlib 1.2.9 or later development headers and libraries before configuring. Linux also requires OpenSSL 3 Crypto. Windows uses the system BCrypt provider. The Windows CI job supplies zlib through vcpkg. PowerShell 7 must be on PATH for its CTest suite to be registered.
 
 Installed programs can use `find_package(JetArchive CONFIG REQUIRED)` and link `JetArchive::jetarchive`. The [C API](include/jetarchive/archive.h) uses opaque handles and UTF-8. The [C++ API](include/jetarchive/archive.hpp) exposes value types and exceptions.
 
@@ -36,7 +36,7 @@ Edits preserve encoded blocks for untouched entries, verify a temporary sibling 
     jetarc extract sample.jet name:HunterPortrait portrait.i2
     jetarc catalog sample.jet remove
 
-Enabling the catalog or assigning a nonempty name opts into an experimental archive change. Leave it disabled for game use until compatibility is verified. The catalog is the **last logical resource**, consumes one uncompressed RW block, and uses the reserved ID `ffffffff`. Embedding fails if a normal entry already uses that ID.
+Enabling the catalog or assigning a nonempty name opts into a game-facing archive change. The local `UI_MAIN.jet` loading path passed an A/B test in Blustone Instrumented. Stock-client, JT2 companion, and CDN compatibility remain unverified. The catalog is the **last logical resource**, consumes one uncompressed RW block, and uses the reserved ID `ffffffff`. Embedding fails if a normal entry already uses that ID. See the [compatibility report](docs/bluestone-compatibility.md).
 
 The wrapped payload starts with `JetArchive-Catalog/1` followed by LF. Each normal resource has one UTF-8 tab-separated row in archive order. The columns are lowercase eight-digit ID, decimal logical size, lowercase SHA-256 of the complete decoded native payload, and optional name. Names affect only the catalog and tool selectors. Hashes detect changes to indexed payloads. Authenticating the catalog requires external trust.
 

@@ -52,6 +52,9 @@ void run(const fs::path& directory) {
     check(ja::read_file(output) == fixture, "byte-exact no-op round trip");
     rejects([&] { archive.save(output); }, "overwrite without permission");
     check(ja::read_file(output) == fixture, "refusal modified destination");
+#ifndef _WIN32
+    fs::permissions(output, fs::perms::owner_read | fs::perms::owner_write);
+#endif
 
     auto edited = archive;
     edited.add(8, abc, "three bytes");
@@ -61,6 +64,10 @@ void run(const fs::path& directory) {
     rejects([&] { edited.add(9, abc, "bad\nname"); }, "bad name accepted");
     rejects([&] { edited.add(9, abc, "\xc0\xaf"); }, "invalid UTF-8 accepted");
     edited.save(output, true);
+#ifndef _WIN32
+    check(fs::status(output).permissions() == (fs::perms::owner_read | fs::perms::owner_write),
+          "replacement changed original file permissions");
+#endif
     auto stored = ja::read_file(output);
     check(std::ranges::equal(fixture, std::span(stored).first(fixture.size())),
           "adding preserved original blocks");

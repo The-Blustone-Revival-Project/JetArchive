@@ -16,7 +16,9 @@
 #include <windows.h>
 #include <bcrypt.h>
 #else
+#include <cerrno>
 #include <openssl/sha.h>
+#include <sys/stat.h>
 #endif
 
 namespace jetarchive {
@@ -90,7 +92,14 @@ void transaction(const fs::path& path, bool overwrite, const auto& write) {
     fs::path directory;
     for (int attempt = 0; attempt != 32; ++attempt) {
         auto candidate = parent / (".jetarc-" + std::to_string(random()));
-        if (fs::create_directory(candidate)) {
+#ifdef _WIN32
+        const bool reserved = fs::create_directory(candidate);
+#else
+        const bool reserved = ::mkdir(candidate.c_str(), S_IRWXU) == 0;
+        if (!reserved && errno != EEXIST)
+            throw std::system_error(errno, std::generic_category(), "could not reserve temporary directory");
+#endif
+        if (reserved) {
             directory = std::move(candidate);
             break;
         }
@@ -107,12 +116,19 @@ void transaction(const fs::path& path, bool overwrite, const auto& write) {
     const auto temporary = directory / "data";
     write(temporary);
 #ifdef _WIN32
-    const DWORD flags = MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0);
-    if (!MoveFileExW(temporary.c_str(), path.c_str(), flags))
+    const bool replacing = overwrite && fs::exists(path);
+    const auto published = replacing
+        ? ReplaceFileW(path.c_str(), temporary.c_str(), nullptr, 0, nullptr, nullptr)
+        : MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH);
+    if (!published)
         throw std::system_error(static_cast<int>(GetLastError()), std::system_category(),
                                 "could not publish output");
 #else
-    if (overwrite) fs::rename(temporary, path);
+    if (overwrite) {
+        constexpr auto access = fs::perms::owner_all | fs::perms::group_all | fs::perms::others_all;
+        if (fs::exists(path)) fs::permissions(temporary, fs::status(path).permissions() & access);
+        fs::rename(temporary, path);
+    }
     else fs::create_hard_link(temporary, path);
 #endif
 }

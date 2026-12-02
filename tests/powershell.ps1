@@ -18,8 +18,11 @@ try {
     if (-not ($archive | Test-JetArchive).Valid) { throw 'Verification failed' }
     Expand-JetArchive $archive $copy -Selector 'name:image with spaces'
     if ([IO.File]::ReadAllText($copy) -cne 'I2payload') { throw 'Incorrect extraction' }
-    Set-JetEntryName $archive '1234' 'new name'
-    if ((Get-JetEntry $archive).name -cne 'new name') { throw 'Rename failed' }
+    Set-JetEntryName $archive '1234' '旅人'
+    if ((Get-JetEntry $archive).name -cne '旅人') { throw 'Unicode rename failed' }
+    $unicodeOutput = Join-Path $directory '旅人.i2'
+    Expand-JetArchive $archive $unicodeOutput -Selector 'name:旅人'
+    if ([IO.File]::ReadAllText($unicodeOutput) -cne 'I2payload') { throw 'Unicode extraction failed' }
     Remove-JetEntry $archive '1234' -Confirm:$false
     if (@(Get-JetEntry $archive).Count) { throw 'Deletion failed' }
 } finally {

@@ -11,8 +11,8 @@ Two freshly signed diagnostic APKs used separate application IDs. Comparing thei
 
 The catalog pack retains every byte of the control pack followed by a 60,692-byte RW block with ID `ffffffff`. JetArchive verified the catalog's 761 entries before installation. Instrumented seed events reported the expected sizes for both app copies.
 
-The catalog build signed in as a local guest, finished its initial download, and rendered the main menu. The menu layout references `UI_MA_BG_SK`, `UI_MA_BG_MT`, and other sprites that map to `UI_MAIN.jet` in the recovered pack inventory. Selecting Airport opened its dialogue. The runtime evidence is the seeded pack size and the rendered UI. Per-entry native registration was not captured.
+Both builds signed in as local guests, finished their initial downloads, rendered the main menu, and opened the Airport greeting. The catalog build repeated the same path after a cold restart. A loopback evidence receiver independently hashed each app's local `UI_MAIN.jet` and matched both digests above. The receiver retained only hashes, sizes, and test package identifiers.
 
-The control build signed in and began its initial download. It was still downloading when the timed session ended, so the full screen-to-screen comparison remains open.
+The menu layout references `UI_MA_BG_SK`, `UI_MA_BG_MT`, and other sprites that map to `UI_MAIN.jet` in the recovered pack inventory. Native logs recorded the control registering those sprites and the catalog build releasing `UI_MA_BG_SK` instances when leaving the menu. Both builds used the Instrumented client's existing `UI_MA_L1` fallback. The test therefore validates the local catalog pack on this Instrumented client path.
 
 This test targets the locally loaded JET pack. Stock-client parity, JT2 companion packs, and CDN size or checksum acceptance require separate tests.
